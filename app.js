@@ -49,7 +49,7 @@ function render(){
  const name=id=>escape(players.find(x=>x.id===id)?.name)
  const list=players.map((p,i)=>{
   const diff=result?.delta[p.id]
-  return `<li><span>${i+1}. ${p.bot?'🤖 ':''}${name(p.id)}${p.id===me?'（我）':''}</span><b>${phase==='lobby'?(p.id===v.host?'房主':'已入席'):(diff!=null?'<em>'+(diff>=0?'+':'')+diff+'</em>　':'')+p.score+' 兩'}</b></li>`
+  return `<li><span>${i+1}. ${p.bot?'🤖 ':''}${name(p.id)}${p.id===me?'（我）':''}</span><b>${phase==='lobby'?(p.id===v.host?'房主':'已入席'):(diff!=null?'<em class="'+(diff>0?'plus':diff<0?'minus':'')+'">'+(diff>=0?'+':'')+diff+'</em>　':'')+p.score+' 兩'}</b></li>`
  }).join('')
  const leave=button('leave','離席','bare')
  if(phase==='lobby'){
@@ -65,11 +65,12 @@ function render(){
  let content=''
  if(result){
   const myDelta=result.delta[me]
-  content='<div class="gong">鑼</div>一起大聲唸！<h2>'+escape(result.quote)+'</h2>'+(result.answer?'<small>答案　'+escape(result.answer)+'</small>':'')
+  const qm=result.quote.match(/^([「『][^」』]*[」』][^。]*。?)(.*)$/s)
+  content='<div class="gong">鑼</div>一起大聲唸！<h2>'+escape(qm?qm[1]:result.quote)+'</h2>'+(qm&&qm[2]?'<p class="note">'+escape(qm[2])+'</p>':'')+(result.answer?'<small>答案　'+escape(result.answer)+'</small>':'')
   +'<div class="delta '+(myDelta>0?'win':myDelta<0?'lose':'')+'">'+(myDelta>0?'＋'+myDelta+' 兩 🧧':myDelta<0?myDelta+' 兩，哭也算時間':'這回合沒進帳，讓子彈再飛一會兒')+'</div>'
   +(result.banter?'<div class="banter">🤖 '+escape(result.banter.name)+'：「'+escape(result.banter.text)+'」</div>':'')
   if(result.entries)content+='<ul>'+result.entries.map(x=>`<li>${name(x.owner)} · ${escape(x.text)}<b>${x.votes} 票</b></li>`).join('')+'</ul>'
-  content+='<h3>銀兩排行</h3><ul>'+list+'</ul>'+(host?button('next','下一回合 ▶'):'<small>等房主進下一回合…</small>')
+  content+='<h3>銀兩排行</h3><ul>'+list+'</ul>'+(host?button('next',([1,4].includes(round)&&v.num<3?'下一題 ▶':'下一回合 ▶')):'<small>等房主繼續…</small>')+'<small>房主不按也會自動繼續</small>'
  }else if(phase==='flight')content='<h2>讓子彈飛一會兒…</h2><div class="flight"><div></div></div>倒數揭曉'
  else if(v.script)content=`你是演員，別讓人偷看！<h2>${escape(v.script.quote)}</h2>情緒 · ${escape(v.script.emotion)}<p>禁說字　<em>${escape(v.script.forbidden)}</em></p>站起來演，猜中一人賺 50 兩`
  else{
