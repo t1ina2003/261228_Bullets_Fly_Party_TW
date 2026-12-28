@@ -57,7 +57,7 @@ function directorScript(clean){
 }
 let speakSeq=0,voiceAudio=null
 function stopSpeak(){speakSeq++;if(voiceAudio){voiceAudio.pause();voiceAudio=null}if('speechSynthesis' in window)speechSynthesis.cancel()}
-const AUDIO_BASE='https://cdn.jsdelivr.net/gh/t1ina2003/261228_Bullets_Fly_Party_TW@v1.0.4/audio/'
+const AUDIO_BASE='https://raw.githubusercontent.com/t1ina2003/261228_Bullets_Fly_Party_TW/v1.0.4/audio/'
 function djb2(text){let h=5381;for(const ch of text)h=((h<<5)+h+ch.codePointAt(0))>>>0;return h.toString(16).padStart(8,'0')}
 function speakQuote(text){
  if(muted||voiceMode==='off')return
