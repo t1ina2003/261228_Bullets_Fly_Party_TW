@@ -55,15 +55,28 @@ function directorScript(clean){
  if(parts.length<2)return [seg(clean,.85,.72)]
  return parts.map((t,i)=>seg(t,i===parts.length-1?.92:.85,i===parts.length-1?.8:.72,i<parts.length-1?320:0))
 }
-let speakSeq=0
-function stopSpeak(){speakSeq++;if('speechSynthesis' in window)speechSynthesis.cancel()}
+let speakSeq=0,voiceAudio=null
+function stopSpeak(){speakSeq++;if(voiceAudio){voiceAudio.pause();voiceAudio=null}if('speechSynthesis' in window)speechSynthesis.cancel()}
+const AUDIO_BASE='https://cdn.jsdelivr.net/gh/t1ina2003/261228_Bullets_Fly_Party_TW@v1.0.4/audio/'
+function djb2(text){let h=5381;for(const ch of text)h=((h<<5)+h+ch.codePointAt(0))>>>0;return h.toString(16).padStart(8,'0')}
 function speakQuote(text){
- if(muted||voiceMode==='off'||!('speechSynthesis' in window))return
+ if(muted||voiceMode==='off')return
  if(voiceMode==='host'&&v&&v.host!==v.me)return
  const clean=text.replace(/[「『」』]/g,'').trim()
  if(!clean)return
  const seq=++speakSeq
- speechSynthesis.cancel()
+ if(voiceAudio){voiceAudio.pause();voiceAudio=null}
+ if('speechSynthesis' in window)speechSynthesis.cancel()
+ const clip=new Audio(AUDIO_BASE+djb2(clean)+'.mp3')
+ voiceAudio=clip
+ let fellBack=false
+ const fallback=()=>{if(!fellBack&&seq===speakSeq){fellBack=true;voiceAudio=null;speakFallback(clean,seq)}}
+ clip.play().catch(fallback)
+ clip.onerror=fallback
+ return
+}
+function speakFallback(clean,seq){
+ if(!('speechSynthesis' in window))return
  const voices=speechSynthesis.getVoices()
  const voice=voices.find(x=>/zh[-_]TW/i.test(x.lang)&&/male|男|yun|kangkang|zhiwei/i.test(x.name))
   ||voices.find(x=>/zh[-_]TW/i.test(x.lang))||voices.find(x=>/^zh/i.test(x.lang))||null
@@ -100,7 +113,7 @@ function home(){
  <p>🔫 <b>決戰押注</b>　全押還是站著？讓子彈飛一會兒</p>
  <small>一局約 8 分鐘，揭曉時全場一起大聲唸台詞！</small></section>
  <section class="how"><h3>🎙️ 揭曉唸台詞</h3>
- <p>猜題時不唸，揭曉才唸出經典台詞。</p>
+ <p>猜題時不唸，揭曉才用男生嗓音唸出經典台詞。</p>
  ${row(button('voice-host','只房主手機唸',voiceMode==='host'?'':'light'),button('voice-all','每支手機都唸',voiceMode==='all'?'':'light'),button('voice-off','不唸',voiceMode==='off'?'':'light'))}
  ${button('voice-test','試聽三句：子彈飛／公平／驚喜','light')}</section>`
 }
