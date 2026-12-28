@@ -49,3 +49,6 @@ section{overflow-wrap:anywhere}
 .banter{background:#fff8e4;border:1px dashed #b88249;border-radius:10px;padding:8px 10px;margin:8px 0;font-size:15px}
 .letter{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:50%;background:#a1181c;color:#ffe6ac;margin-right:8px;font-size:14px;vertical-align:-6px}
 .choices button{text-align:left;padding-left:14px}
+em.plus{color:#1f7a4c}em.minus{color:#b81d24}
+.note{font-size:15px;color:#6b3a2a;margin:4px 0}
+.choices button:not(.light){outline:3px solid #f3c65f;outline-offset:1px}
