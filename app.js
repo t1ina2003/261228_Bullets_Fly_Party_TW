@@ -27,23 +27,58 @@ function sound(type){
 function muteLabel(){$('#mute').textContent=muted?'音效 關':'音效 開'}
 muteLabel()
 if('speechSynthesis' in window)speechSynthesis.getVoices()
+// 導演分鏡：每句台詞拆段唸，停頓、加速、升調照電影節奏走
+function directorScript(clean){
+ const seg=(text,rate,pitch,pause=0,vol=1)=>({text,rate,pitch,pause,vol})
+ const rules=[
+  [/讓子彈飛/,()=>[seg('讓子彈',.62,.55,650),seg('飛一會兒',.58,.5)]],
+  [/公平/,()=>[seg('公平！',.95,.75,380,.85),seg('公平！',1,.82,380,.95),seg('還是他媽的公平！',1.05,.9)]],
+  [/翻譯翻譯.*驚喜/,()=>[seg('翻譯翻譯，什麼叫驚喜？',.88,.72,550,.9),seg('翻譯翻譯！',1,.85,300),seg('什麼叫驚喜！',1.05,.92)]],
+  [/哭也算時間/,()=>[seg('哭？',.8,.7,700),seg('哭也算時間。',.78,.62)]],
+  [/胡萬就是麻匪/,()=>[seg('胡萬，就是麻匪！',.85,.68,500),seg('麻匪，就是胡萬！',.9,.75)]],
+  [/站著.*錢掙了|站著把錢/,()=>[seg('我是想站著，',.8,.68,450),seg('還把錢掙了！',.92,.8)]],
+  [/火鍋.*唱著歌/,()=>[seg('吃著火鍋還唱著歌，',.95,.8,350),seg('突然就被麻匪劫了！',1.12,.9)]],
+  [/彼時彼刻/,()=>[seg('彼時彼刻……',.7,.6,800),seg('恰如此時此刻。',.72,.95)]],
+  [/沒有你.*很重要/,()=>[seg('沒有你，',.72,.6,900),seg('對我很重要。',.7,.58)]],
+  [/槍在手/,()=>[seg('槍在手！',1,.85,300),seg('跟我走！',1.05,.9)]],
+  [/欺負老實人/,()=>[seg('你不是欺負老實人嗎？！',1.05,.88)]],
+  [/裝糊塗的高手/,()=>[seg('你看看這位師爺，',.85,.75,400),seg('就是裝糊塗的高手！',.9,.82)]],
+  [/三七分成|如數奉還/,()=>[seg('豪紳的錢，如數奉還；',.88,.75,400),seg('百姓的錢，三七分成！',.95,.85)]],
+  [/九十年以後/,()=>[seg('鵝城的稅，',.85,.72,400),seg('收到九十年以後了！',.95,.85)]],
+  [/殺人.*誅心/,()=>[seg('殺人，',.75,.6,600),seg('誅心。',.7,.55)]],
+  [/一碗涼粉|一碗.*粉/,()=>[seg('我就吃了一碗涼粉！',1,.88)]],
+  [/誰贏.*幫誰/,()=>[seg('明白了，',.8,.68,500),seg('誰贏，他們幫誰！',.95,.85)]],
+ ]
+ for(const [re,make] of rules)if(re.test(clean))return make()
+ // 一般台詞：照標點拆段，尾段加重
+ const parts=clean.split(/(?<=[，。！？；：、])/).map(x=>x.trim()).filter(Boolean)
+ if(parts.length<2)return [seg(clean,.85,.72)]
+ return parts.map((t,i)=>seg(t,i===parts.length-1?.92:.85,i===parts.length-1?.8:.72,i<parts.length-1?320:0))
+}
+let speakSeq=0
+function stopSpeak(){speakSeq++;if('speechSynthesis' in window)speechSynthesis.cancel()}
 function speakQuote(text){
  if(muted||voiceMode==='off'||!('speechSynthesis' in window))return
  if(voiceMode==='host'&&v&&v.host!==v.me)return
  const clean=text.replace(/[「『」』]/g,'').trim()
  if(!clean)return
+ const seq=++speakSeq
  speechSynthesis.cancel()
- const u=new SpeechSynthesisUtterance(clean)
  const voices=speechSynthesis.getVoices()
- u.voice=voices.find(x=>/zh[-_]TW/i.test(x.lang))||voices.find(x=>/^zh/i.test(x.lang))||null
- u.lang=u.voice?.lang||'zh-TW'
- // 依台詞給戲劇化語氣：慢而低沉為主，爆氣句加快加重
- if(/讓子彈飛|彼時彼刻|沒有你/.test(clean)){u.rate=.72;u.pitch=.65}
- else if(/公平|驚喜|槍在手|欺負老實人/.test(clean)){u.rate=1.02;u.pitch=.8}
- else if(/哭也算時間/.test(clean)){u.rate=.85;u.pitch=.75}
- else{u.rate=.9;u.pitch=.82}
- u.volume=1
- speechSynthesis.speak(u)
+ const voice=voices.find(x=>/zh[-_]TW/i.test(x.lang)&&/male|男|yun|kangkang|zhiwei/i.test(x.name))
+  ||voices.find(x=>/zh[-_]TW/i.test(x.lang))||voices.find(x=>/^zh/i.test(x.lang))||null
+ const parts=directorScript(clean)
+ const speakPart=i=>{
+  if(seq!==speakSeq||i>=parts.length)return
+  const part=parts[i],u=new SpeechSynthesisUtterance(part.text)
+  u.voice=voice;u.lang=voice?.lang||'zh-TW'
+  u.rate=part.rate;u.pitch=part.pitch;u.volume=part.vol
+  u.onend=()=>setTimeout(()=>speakPart(i+1),part.pause)
+  u.onerror=()=>setTimeout(()=>speakPart(i+1),part.pause)
+  speechSynthesis.speak(u)
+ }
+ // 揭曉先留半拍安靜，再開口，像電影裡那一下停頓
+ setTimeout(()=>speakPart(0),450)
 }
 function quoteText(result){
  const m=result.quote.match(/[「『]([^」』]+)[」』]/)
@@ -67,7 +102,7 @@ function home(){
  <section class="how"><h3>🎙️ 揭曉唸台詞</h3>
  <p>猜題時不唸，揭曉才唸出經典台詞。</p>
  ${row(button('voice-host','只房主手機唸',voiceMode==='host'?'':'light'),button('voice-all','每支手機都唸',voiceMode==='all'?'':'light'),button('voice-off','不唸',voiceMode==='off'?'':'light'))}
- ${button('voice-test','試聽：「讓子彈飛一會兒。」','light')}</section>`
+ ${button('voice-test','試聽三句：子彈飛／公平／驚喜','light')}</section>`
 }
 const titles=['','接下一句','過年情境選台詞','鵝城影帝','胡萬還是麻匪','毒舌拜年','讓子彈飛一會兒']
 function render(){
@@ -143,7 +178,7 @@ async function api(path,body){
  if(v?.phaseId!==data.phaseId){
   sound(data.phase==='awards'?'crack':data.phase==='reveal'?'coin':'gong')
   if(data.phase==='reveal'&&data.result){const prev=v;v=data;speakQuote(quoteText(data.result));v=prev}
-  else if('speechSynthesis' in window)speechSynthesis.cancel()
+  else stopSpeak()
  }
  const redraw=v?.phaseId!==data.phaseId||v?.choice!==data.choice||['lobby','awards'].includes(data.phase)
  v=data
@@ -167,11 +202,11 @@ document.onclick=async e=>{
   ctx??=new AudioContext()
   ctx.resume()
  }catch{}
- if(el.id==='mute'){save('mute',muted=!muted);muteLabel();if(muted&&'speechSynthesis' in window)speechSynthesis.cancel();return}
+ if(el.id==='mute'){save('mute',muted=!muted);muteLabel();if(muted)stopSpeak();return}
  if(el.dataset.a?.startsWith('voice-')||el.dataset.a==='replay'){
   const a2=el.dataset.a
   if(a2==='replay'){const keep=voiceMode;voiceMode='all';speakQuote(quoteText(v.result));voiceMode=keep;return}
-  if(a2==='voice-test'){const keep=voiceMode;voiceMode='all';speakQuote('讓子彈飛一會兒。');voiceMode=keep;return}
+  if(a2==='voice-test'){const keep=voiceMode;voiceMode='all';speakQuote('讓子彈飛一會兒。');setTimeout(()=>speakQuote('公平！公平！還是他媽的公平！'),3200);setTimeout(()=>speakQuote('翻譯翻譯，什麼叫驚喜！'),7500);setTimeout(()=>voiceMode=keep,13000);return}
   voiceMode=a2.slice(6);save('voiceMode',voiceMode);if($('#name'))save('name',$('#name').value.trim());home();return
  }
  const a=el.dataset.a
