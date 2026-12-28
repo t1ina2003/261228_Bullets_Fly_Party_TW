@@ -5,7 +5,7 @@ const row=(...items)=>'<div class="row">'+items.join('')+'</div>'
 const save=(k,x)=>{try{localStorage.setItem(k,JSON.stringify(x))}catch{}}
 const read=k=>{try{return JSON.parse(localStorage.getItem(k))}catch{}}
 const invite=new URLSearchParams(location.search).get('room')||''
-let session=read('seat'),v,busy=false,polling=false,offset=0,timer,ctx,muted=read('mute')
+let session=read('seat'),v,busy=false,polling=false,offset=0,timer,ctx,muted=read('mute'),voiceMode=read('voiceMode')||'host'
 function toast(s){
  clearTimeout(timer)
  $('aside').textContent=s
@@ -26,6 +26,29 @@ function sound(type){
 }
 function muteLabel(){$('#mute').textContent=muted?'音效 關':'音效 開'}
 muteLabel()
+if('speechSynthesis' in window)speechSynthesis.getVoices()
+function speakQuote(text){
+ if(muted||voiceMode==='off'||!('speechSynthesis' in window))return
+ if(voiceMode==='host'&&v&&v.host!==v.me)return
+ const clean=text.replace(/[「『」』]/g,'').trim()
+ if(!clean)return
+ speechSynthesis.cancel()
+ const u=new SpeechSynthesisUtterance(clean)
+ const voices=speechSynthesis.getVoices()
+ u.voice=voices.find(x=>/zh[-_]TW/i.test(x.lang))||voices.find(x=>/^zh/i.test(x.lang))||null
+ u.lang=u.voice?.lang||'zh-TW'
+ // 依台詞給戲劇化語氣：慢而低沉為主，爆氣句加快加重
+ if(/讓子彈飛|彼時彼刻|沒有你/.test(clean)){u.rate=.72;u.pitch=.65}
+ else if(/公平|驚喜|槍在手|欺負老實人/.test(clean)){u.rate=1.02;u.pitch=.8}
+ else if(/哭也算時間/.test(clean)){u.rate=.85;u.pitch=.75}
+ else{u.rate=.9;u.pitch=.82}
+ u.volume=1
+ speechSynthesis.speak(u)
+}
+function quoteText(result){
+ const m=result.quote.match(/[「『]([^」』]+)[」』]/)
+ return m?m[1]:result.quote.split('。')[0]
+}
 function home(){
  main.innerHTML=`<small>✦　２–１２ 人　・　手機同樂　✦</small><h1>站著把紅包掙了！</h1>
  ${$('#train').innerHTML}
@@ -40,7 +63,11 @@ function home(){
  <p>🗳️ <b>選台詞互投</b>　過年情境選神回覆，全場投票</p>
  <p>🎭 <b>鵝城影帝</b>　一人站起來演，其他人猜台詞</p>
  <p>🔫 <b>決戰押注</b>　全押還是站著？讓子彈飛一會兒</p>
- <small>一局約 8 分鐘，揭曉時全場一起大聲唸台詞！</small></section>`
+ <small>一局約 8 分鐘，揭曉時全場一起大聲唸台詞！</small></section>
+ <section class="how"><h3>🎙️ 揭曉唸台詞</h3>
+ <p>猜題時不唸，揭曉才唸出經典台詞。</p>
+ ${row(button('voice-host','只房主手機唸',voiceMode==='host'?'':'light'),button('voice-all','每支手機都唸',voiceMode==='all'?'':'light'),button('voice-off','不唸',voiceMode==='off'?'':'light'))}
+ ${button('voice-test','試聽：「讓子彈飛一會兒。」','light')}</section>`
 }
 const titles=['','接下一句','過年情境選台詞','鵝城影帝','胡萬還是麻匪','毒舌拜年','讓子彈飛一會兒']
 function render(){
@@ -68,7 +95,7 @@ function render(){
   const qm=result.quote.match(/^([「『][^」』]*[」』][^。]*。?)(.*)$/s)
   content='<div class="gong">鑼</div>一起大聲唸！<h2>'+escape(qm?qm[1]:result.quote)+'</h2>'+(qm&&qm[2]?'<p class="note">'+escape(qm[2])+'</p>':'')+(result.answer?'<small>答案　'+escape(result.answer)+'</small>':'')
   +'<div class="delta '+(myDelta>0?'win':myDelta<0?'lose':'')+'">'+(myDelta>0?'＋'+myDelta+' 兩 🧧':myDelta<0?myDelta+' 兩，哭也算時間':'這回合沒進帳，讓子彈再飛一會兒')+'</div>'
-  +(result.banter?'<div class="banter">🤖 '+escape(result.banter.name)+'：「'+escape(result.banter.text)+'」</div>':'')
+  +button('replay','🎙️ 再唸一次','light')+(result.banter?'<div class="banter">🤖 '+escape(result.banter.name)+'：「'+escape(result.banter.text)+'」</div>':'')
   if(result.entries)content+='<ul>'+result.entries.map(x=>`<li>${name(x.owner)} · ${escape(x.text)}<b>${x.votes} 票</b></li>`).join('')+'</ul>'
   content+='<h3>銀兩排行</h3><ul>'+list+'</ul>'+(host?button('next',([1,4].includes(round)&&v.num<3?'下一題 ▶':'下一回合 ▶')):'<small>等房主繼續…</small>')+'<small>房主不按也會自動繼續</small>'
  }else if(phase==='flight')content='<h2>讓子彈飛一會兒…</h2><div class="flight"><div></div></div>倒數揭曉'
@@ -113,7 +140,11 @@ async function api(path,body){
  if(v&&data.version<v.version)return
  offset=data.now-(t+Date.now())/2
  if(v?.version===data.version)return
- if(v?.phaseId!==data.phaseId)sound(data.phase==='awards'?'crack':data.phase==='reveal'?'coin':'gong')
+ if(v?.phaseId!==data.phaseId){
+  sound(data.phase==='awards'?'crack':data.phase==='reveal'?'coin':'gong')
+  if(data.phase==='reveal'&&data.result){const prev=v;v=data;speakQuote(quoteText(data.result));v=prev}
+  else if('speechSynthesis' in window)speechSynthesis.cancel()
+ }
  const redraw=v?.phaseId!==data.phaseId||v?.choice!==data.choice||['lobby','awards'].includes(data.phase)
  v=data
  if(redraw)render()
@@ -136,7 +167,13 @@ document.onclick=async e=>{
   ctx??=new AudioContext()
   ctx.resume()
  }catch{}
- if(el.id==='mute'){save('mute',muted=!muted);muteLabel();return}
+ if(el.id==='mute'){save('mute',muted=!muted);muteLabel();if(muted&&'speechSynthesis' in window)speechSynthesis.cancel();return}
+ if(el.dataset.a?.startsWith('voice-')||el.dataset.a==='replay'){
+  const a2=el.dataset.a
+  if(a2==='replay'){const keep=voiceMode;voiceMode='all';speakQuote(quoteText(v.result));voiceMode=keep;return}
+  if(a2==='voice-test'){const keep=voiceMode;voiceMode='all';speakQuote('讓子彈飛一會兒。');voiceMode=keep;return}
+  voiceMode=a2.slice(6);save('voiceMode',voiceMode);if($('#name'))save('name',$('#name').value.trim());home();return
+ }
  const a=el.dataset.a
  if(a==='close'){save('dismiss',true);$('dialog').close();return}
  if(a==='copy')return copy(location.href)
